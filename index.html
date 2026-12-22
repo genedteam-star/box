@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ของในกล่อง</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#f5f6f8;color:#1d2330;font-family:Sarabun,system-ui,sans-serif;font-size:17px;line-height:1.45;overflow-x:hidden}
+main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:18px;margin:22px 0 4px}
+.sub{color:#6b7280;font-size:15px;font-weight:400}
+.boxhead{background:#fff;border:1px solid #e4e7ec;border-left:10px solid;border-radius:14px;padding:14px 16px}
+.boxhead .code{font-size:28px;font-weight:700;letter-spacing:.5px}.boxhead .bname{font-size:18px;font-weight:600}
+.big{display:block;width:100%;height:240px;object-fit:contain;background:#fff;border-radius:14px;border:1px solid #e4e7ec}
+.cat{font-size:14.5px;font-weight:700;color:#6b7280;margin:18px 2px 8px}
+.item{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:10px;margin-bottom:8px}
+.th{width:84px;height:84px;border-radius:10px;object-fit:contain;flex:none;background:#fff;border:1px solid #e4e7ec}
+.ph{display:flex;align-items:center;justify-content:center;font-size:24px;color:#9ca3af;background:#f5f6f8}
+.ph:not(.none){animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+.zoomable{cursor:zoom-in}
+.txt{flex:1;min-width:0}.name{font-weight:700;font-size:18px;line-height:1.3}
+.qty{font-size:24px;font-weight:700;flex:none;padding:0 6px}
+.card{display:block;background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;text-decoration:none}
+.row{display:flex;align-items:center;gap:10px}.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.btn{display:block;text-align:center;margin-top:24px;padding:15px;font-size:17px;border-radius:12px;background:#fff;border:1px solid #e4e7ec;color:#2563eb;font-weight:600;text-decoration:none}
+  .zm { position: fixed; inset: 0; background: #0b0c10; z-index: 1000; touch-action: none; display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .zm[hidden] { display: none; }
+  .zm img { max-width: 100vw; max-height: 100vh; max-height: 100dvh; object-fit: contain; transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; }
+  .zmx { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 22px; cursor: pointer; }
+  .zmload { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 16px; color: #fff; font-size: 14px; display: none; }
+  .zmhint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 12px; right: 12px; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; pointer-events: none; }
+
+button.btn{width:100%;font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<main id="app"><div class="card sub">กำลังโหลด…</div></main>
+<script>
+// ลิงก์ Viewer (Apps Script) ที่ใช้ดึงข้อมูล
+var API = 'https://script.google.com/macros/s/AKfycbx-25nJ7_LIa7d--sLVmg46Mg3FgNVP4pH_DIxyCRSWzMyxyPDn5Ko3S6GjyNXQrcoANA/exec';
+// ───── ดูภาพเต็มจอ: ถ่างสองนิ้วซูม / แตะสองครั้งซูม / ลากเลื่อน / แตะครั้งเดียวหรือ ✕ เพื่อปิด ─────
+var ZM = { s: 1, x: 0, y: 0, pts: {}, n: 0, g: null, moved: false, lastTap: 0, bx: 0, by: 0 };
+function zmEl(id) { return document.getElementById(id); }
+function zoomInit() {
+  if (zmEl('zm')) return;
+  var d = document.createElement('div');
+  d.id = 'zm'; d.className = 'zm'; d.hidden = true;
+  d.innerHTML = '<img id="zmimg" alt="" draggable="false"><button id="zmx" class="zmx" aria-label="ปิด">✕</button>' +
+    '<div id="zmload" class="zmload">กำลังโหลดภาพชัด…</div><div class="zmhint">ถ่างสองนิ้วเพื่อขยาย · แตะสองครั้งเพื่อซูม · แตะหนึ่งครั้งเพื่อปิด</div>';
+  document.body.appendChild(d);
+  zmEl('zmx').addEventListener('click', function (e) { e.stopPropagation(); zoomClose(); });
+  d.addEventListener('pointerdown', zmDown);
+  d.addEventListener('pointermove', zmMove);
+  d.addEventListener('pointerup', zmUp);
+  d.addEventListener('pointercancel', zmUp);
+  d.addEventListener('wheel', zmWheel, { passive: false });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') zoomClose(); });
+}
+function zoomOpen(src) {
+  zoomInit();
+  zmEl('zmimg').src = src;
+  ZM.s = 1; ZM.x = 0; ZM.y = 0; ZM.pts = {}; ZM.n = 0; ZM.lastTap = 0;
+  zmApply();
+  zmEl('zm').hidden = false;
+  zoomLoading(false);
+  document.body.style.overflow = 'hidden';
+}
+function zoomLoading(on) { var l = zmEl('zmload'); if (l) l.style.display = on ? 'block' : 'none'; }
+function zoomSet(src) {
+  var z = zmEl('zm');
+  if (!src || !z || z.hidden) { zoomLoading(false); return; }
+  var pre = new Image();
+  pre.onload = function () { if (!z.hidden) zmEl('zmimg').src = src; zoomLoading(false); };
+  pre.onerror = function () { zoomLoading(false); };
+  pre.src = src;
+}
+function zoomClose() { var z = zmEl('zm'); if (z) z.hidden = true; document.body.style.overflow = ''; ZM.pts = {}; ZM.n = 0; }
+function zmApply() { zmEl('zmimg').style.transform = 'translate(' + ZM.x + 'px,' + ZM.y + 'px) scale(' + ZM.s + ')'; }
+function zmBase() { var img = zmEl('zmimg'); ZM.bx = img.offsetLeft; ZM.by = img.offsetTop; }
+function zmZoomAt(px, py, ns) {
+  ns = Math.max(1, Math.min(6, ns));
+  var lx = (px - ZM.bx - ZM.x) / ZM.s, ly = (py - ZM.by - ZM.y) / ZM.s;
+  ZM.x = px - ZM.bx - lx * ns; ZM.y = py - ZM.by - ly * ns; ZM.s = ns;
+  if (ns === 1) { ZM.x = 0; ZM.y = 0; }
+  zmApply();
+}
+function zmMid() {
+  var k = Object.keys(ZM.pts), a = ZM.pts[k[0]], b = ZM.pts[k[1]];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+function zmDown(e) {
+  if (e.target.id === 'zmx') return;
+  e.preventDefault();
+  zmBase();
+  ZM.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+  ZM.n = Object.keys(ZM.pts).length;
+  ZM.moved = ZM.n > 1;
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+  if (ZM.n === 2) {
+    var m = zmMid();
+    ZM.g = { d: m.d, s: ZM.s, lx: (m.x - ZM.bx - ZM.x) / ZM.s, ly: (m.y - ZM.by - ZM.y) / ZM.s };
+  } else if (ZM.n === 1) {
+    ZM.g = { px: e.clientX, py: e.clientY, x: ZM.x, y: ZM.y };
+  }
+}
+function zmMove(e) {
+  if (!ZM.pts[e.pointerId]) return;
+  ZM.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+  if (ZM.n === 2 && ZM.g && ZM.g.d) {
+    var m = zmMid(), ns = Math.max(1, Math.min(6, ZM.g.s * m.d / ZM.g.d));
+    ZM.x = m.x - ZM.bx - ZM.g.lx * ns; ZM.y = m.y - ZM.by - ZM.g.ly * ns; ZM.s = ns;
+    zmApply();
+  } else if (ZM.n === 1 && ZM.g && ZM.g.px !== undefined) {
+    var dx = e.clientX - ZM.g.px, dy = e.clientY - ZM.g.py;
+    if (Math.abs(dx) + Math.abs(dy) > 8) ZM.moved = true;
+    if (ZM.s > 1) { ZM.x = ZM.g.x + dx; ZM.y = ZM.g.y + dy; zmApply(); }
+  }
+}
+function zmUp(e) {
+  var tap = ZM.n === 1 && !ZM.moved;
+  delete ZM.pts[e.pointerId];
+  ZM.n = Object.keys(ZM.pts).length;
+  if (ZM.n === 1) { var k = Object.keys(ZM.pts)[0]; ZM.g = { px: ZM.pts[k].x, py: ZM.pts[k].y, x: ZM.x, y: ZM.y }; return; }
+  if (ZM.n > 0) return;
+  ZM.g = null;
+  if (ZM.s < 1.05) { ZM.s = 1; ZM.x = 0; ZM.y = 0; zmApply(); }
+  if (!tap) return;
+  var now = Date.now();
+  if (now - ZM.lastTap < 320) { ZM.lastTap = 0; zmZoomAt(e.clientX, e.clientY, ZM.s > 1 ? 1 : 2.5); return; }
+  ZM.lastTap = now;
+  if (ZM.s === 1) setTimeout(function () { if (ZM.lastTap === now) zoomClose(); }, 330);
+}
+function zmWheel(e) { e.preventDefault(); zmBase(); zmZoomAt(e.clientX, e.clientY, ZM.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }
+
+// credentials: 'omit' = ไม่ส่งข้อมูลล็อกอิน Google ไปด้วย จึงเปิดได้แม้ล็อกอินหลายบัญชี
+function api(q) {
+  return fetch(API + '?' + new URLSearchParams(q), { credentials: 'omit', redirect: 'follow' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+function none(ph) { ph.textContent = '📷'; ph.classList.add('none'); }
+function makeImg(ph, src, isFull) {
+  var img = document.createElement('img');
+  img.src = src; img.alt = '';
+  img.className = ph.className.replace('ph', '').trim() + ' zoomable';
+  img.setAttribute('data-fid', ph.getAttribute('data-fid'));
+  if (isFull) img.setAttribute('data-full', '1');
+  ph.parentNode.replaceChild(img, ph);
+}
+document.addEventListener('click', function (e) {
+  var t = e.target;
+  if (!t.classList || !t.classList.contains('zoomable')) return;
+  zoomOpen(t.currentSrc || t.src);
+  var fid = t.getAttribute('data-fid');
+  if (!fid || t.getAttribute('data-full') === '1') return;
+  zoomLoading(true);
+  api({ api: 'full', fid: fid }).then(function (d) { if (d.src) zoomSet(d.src); else zoomLoading(false); })
+    .catch(function () { zoomLoading(false); });
+});
+function message(title, detail, retry) {
+  var app = document.getElementById('app'), c = document.createElement('div'), b = document.createElement('b'), s = document.createElement('div');
+  app.textContent = ''; c.className = 'card'; s.className = 'sub'; b.textContent = title; s.textContent = detail;
+  c.appendChild(b); c.appendChild(s); app.appendChild(c);
+  if (retry) { var r = document.createElement('button'); r.className = 'btn'; r.textContent = 'ลองใหม่'; r.onclick = load; app.appendChild(r); }
+}
+function load() {
+  var box = (new URLSearchParams(location.search).get('box') || '').trim(), app = document.getElementById('app');
+  app.innerHTML = '<div class="card sub">กำลังโหลด…</div>';
+  api({ api: 'page', box: box }).then(function (d) {
+    if (d.error) { message('เปิดหน้านี้ไม่ได้', d.error, false); return; }
+    app.innerHTML = d.html;
+    // ลิงก์กล่องในหน้ารวม ให้อยู่ในเว็บนี้ ไม่กลับไป script.google.com
+    app.querySelectorAll('a.row').forEach(function (a) { a.href = location.pathname + new URL(a.href).search; });
+    app.querySelectorAll('.ph[data-fid]').forEach(function (ph) {
+      var big = ph.classList.contains('big');
+      api({ api: big ? 'full' : 'thumb', fid: ph.getAttribute('data-fid') })
+        .then(function (r) { if (r.src) makeImg(ph, r.src, big); else none(ph); }).catch(function () { none(ph); });
+    });
+  }).catch(function () { message('โหลดข้อมูลไม่สำเร็จ', 'ตรวจอินเทอร์เน็ตแล้วลองใหม่', true); });
+}
+load();
+</script>
+</body>
+</html>
