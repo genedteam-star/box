@@ -23,6 +23,7 @@ h1{font-size:22px;margin:4px 0 12px}h2{font-size:18px;margin:22px 0 4px}
 @keyframes pulse{50%{opacity:.5}}
 .zoomable{cursor:zoom-in}
 .txt{flex:1;min-width:0}.name{font-weight:700;font-size:18px;line-height:1.3}
+.ids{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.ids span{font-size:13.5px;font-weight:600;background:#eef1f5;border-radius:6px;padding:1px 7px}
 .qty{font-size:24px;font-weight:700;flex:none;padding:0 6px}
 .card{display:block;background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:14px;margin-bottom:10px;color:inherit;text-decoration:none}
 .row{display:flex;align-items:center;gap:10px}.dot{width:14px;height:14px;border-radius:50%;flex:none}
@@ -34,10 +35,20 @@ h1{font-size:22px;margin:4px 0 12px}h2{font-size:18px;margin:22px 0 4px}
   .zmload { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 16px; color: #fff; font-size: 14px; display: none; }
   .zmhint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 12px; right: 12px; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; pointer-events: none; }
 
+[hidden]{display:none!important}
+.findrow{position:sticky;top:0;z-index:5;background:#f5f6f8;padding:10px 14px 6px;max-width:640px;margin:0 auto;box-sizing:border-box}
+.findrow input{box-sizing:border-box;width:100%;font:inherit;min-height:46px;padding:9px 46px 9px 14px;border:1px solid #d5d9e0;border-radius:12px;background:#fff;color:inherit;-webkit-appearance:none;appearance:none}
+.findrow input::-webkit-search-cancel-button{display:none}
+.findx{position:absolute;right:16px;top:12px;width:42px;height:42px;border:0;background:transparent;font-size:18px;color:#6b7280;cursor:pointer}
+.home{display:inline-block;margin:0 0 10px;color:#2563eb;text-decoration:none;font-size:15px;font-weight:600}
+.hit{border-top:1px solid #e4e7ec;margin-top:10px;padding-top:10px}
+main{padding-top:8px}
 button.btn{width:100%;font-family:inherit;cursor:pointer}
 </style>
 </head>
 <body>
+<div class="findrow"><input type="search" id="q" placeholder="🔍 ค้นหาของ รหัส หรือกล่อง" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="ค้นหา"><button class="findx" id="qx" aria-label="ล้างคำค้น" hidden>✕</button></div>
+<main id="find" hidden></main>
 <main id="app"><div class="card sub">กำลังโหลด…</div></main>
 <script>
 // ลิงก์ Viewer (Apps Script) ที่ใช้ดึงข้อมูล
@@ -172,6 +183,11 @@ function load() {
   api({ api: 'page', box: box }).then(function (d) {
     if (d.error) { message('เปิดหน้านี้ไม่ได้', d.error, false); return; }
     app.innerHTML = d.html;
+    if (box) {
+      var back = document.createElement('a');
+      back.className = 'home'; back.href = location.pathname; back.textContent = '‹ ดูกล่องทั้งหมด';
+      app.insertBefore(back, app.firstChild);
+    }
     // ลิงก์กล่องในหน้ารวม ให้อยู่ในเว็บนี้ ไม่กลับไป script.google.com
     app.querySelectorAll('a.row').forEach(function (a) { a.href = location.pathname + new URL(a.href).search; });
     app.querySelectorAll('.ph[data-fid]').forEach(function (ph) {
@@ -181,6 +197,54 @@ function load() {
     });
   }).catch(function () { message('โหลดข้อมูลไม่สำเร็จ', 'ตรวจอินเทอร์เน็ตแล้วลองใหม่', true); });
 }
+
+// ───── ค้นหาของทุกกล่อง ─────
+var qEl = document.getElementById('q'), qx = document.getElementById('qx'), findEl = document.getElementById('find'), appEl = document.getElementById('app'), IDX = null;
+function getIndex() {
+  if (!IDX) { IDX = api({ api: 'index' }).then(function (d) { if (d.error) throw new Error(d.error); return d.boxes; }); IDX.catch(function () { IDX = null; }); }
+  return IDX;
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+// ไม่สนตัวพิมพ์ใหญ่เล็ก เว้นวรรค และขีด: "usb c" = "USB-C" = "usbc"
+function squash(s) { return String(s == null ? '' : s).toLowerCase().replace(/\u0e4d\u0e32/g, '\u0e33').replace(/[\s\-_.\/\\]+/g, ''); }
+function findIn(boxes, q) {
+  var terms = q.trim().split(/\s+/).map(squash).filter(Boolean), phrase = squash(q), out = [];
+  if (!terms.length) return out;
+  boxes.forEach(function (b, i) {
+    var bh = squash([b.id, b.name, b.location].join(' '));
+    var score = bh.includes(phrase) ? 2 : terms.every(function (t) { return bh.includes(t); }) ? 1 : 0;
+    var hits = b.items.filter(function (g) {
+      var main = squash([g.name].concat(g.ids).join(' ')), ih = main + squash([g.desc, g.category].join(' '));
+      if (!terms.some(function (t) { return ih.includes(t); }) || !terms.every(function (t) { return ih.includes(t) || bh.includes(t); })) return false;
+      score = Math.max(score, main.includes(phrase) ? 3 : ih.includes(phrase) ? 2 : 1);
+      return true;
+    });
+    if (score) out.push({ b: b, hits: hits, score: score, i: i });
+  });
+  return out.sort(function (x, y) { return y.score - x.score || x.i - y.i; });
+}
+function showFind(on) { findEl.hidden = !on; appEl.hidden = on; qx.hidden = !qEl.value; }
+function onFind() {
+  var q = qEl.value;
+  if (!q.trim()) { showFind(false); return; }
+  showFind(true);
+  if (!findEl.innerHTML) findEl.innerHTML = '<div class="card sub">กำลังค้นหา…</div>';
+  getIndex().then(function (boxes) {
+    if (qEl.value !== q) return;
+    var all = findIn(boxes, q), h = all.length ? '<div class="sub" style="margin-bottom:8px">พบใน ' + all.length + ' กล่อง' + (all.length > 30 ? ' แสดง 30 กล่องแรก' : '') + '</div>'
+      : '<div class="card sub">ไม่พบ “' + esc(q.trim()) + '” ลองพิมพ์คำสั้นลง</div>';
+    all.slice(0, 30).forEach(function (r) {
+      h += '<a class="card" href="' + esc(location.pathname + '?box=' + encodeURIComponent(r.b.id)) + '"><div class="row"><span class="dot" style="background:' + esc(r.b.color) + '"></span><div><b>' + esc(r.b.id) + '</b> ' + esc(r.b.name) +
+        (r.b.location ? '<div class="sub">📍 ' + esc(r.b.location) + '</div>' : '') + '</div></div>' +
+        r.hits.map(function (g) { return '<div class="hit"><b>' + esc(g.name) + '</b> ×' + g.count + '<div class="ids">' + g.ids.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div></div>'; }).join('') + '</a>';
+    });
+    findEl.innerHTML = h;
+  }).catch(function () { if (qEl.value === q) findEl.innerHTML = '<div class="card sub">ค้นหาไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่</div>'; });
+}
+qEl.addEventListener('focus', function () { getIndex().catch(function () {}); });
+qEl.addEventListener('input', onFind);
+qEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') qEl.blur(); });
+qx.addEventListener('click', function () { qEl.value = ''; onFind(); qEl.focus(); });
 load();
 </script>
 </body>
